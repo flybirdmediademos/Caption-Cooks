@@ -3,11 +3,19 @@
 date_default_timezone_set('Asia/Kolkata');
 
 $localEnv = [];
-$envFile = __DIR__ . '/.env.php';
-if (is_file($envFile)) {
-    $loaded = require $envFile;
-    if (is_array($loaded)) {
-        $localEnv = $loaded;
+// Priority 1: api/.env.local.php (NEVER overwritten by Hostinger Git Redeploy!)
+// Priority 2: api/.env.php (fallback placeholder/edited file)
+foreach ([__DIR__ . '/.env.local.php', __DIR__ . '/.env.php'] as $envFile) {
+    if (is_file($envFile)) {
+        $loaded = require $envFile;
+        if (is_array($loaded)) {
+            // Skip placeholder template if real values aren't filled
+            if (($loaded['DB_USER'] ?? '') === 'YOUR_DB_USER' && is_file(__DIR__ . '/.env.local.php')) {
+                continue;
+            }
+            $localEnv = $loaded;
+            break;
+        }
     }
 }
 
