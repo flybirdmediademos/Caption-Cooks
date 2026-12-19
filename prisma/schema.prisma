@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -15,8 +15,8 @@ model Role {
   id          String   @id @default(cuid())
   name        String   @unique // SUPER_ADMIN, KITCHEN_STAFF, DELIVERY_MANAGER, CUSTOMER, STAFF
   displayName String
-  description String?
-  permissions String   // JSON array of permission strings
+  description String?  @db.Text
+  permissions String   @db.Text // JSON array of permission strings
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   users       User[]
@@ -110,8 +110,8 @@ model Category {
   id          String     @id @default(cuid())
   name        String     @unique
   slug        String     @unique
-  description String?
-  imageUrl    String?
+  description String?    @db.Text
+  imageUrl    String?    @db.VarChar(500)
   sortOrder   Int        @default(0)
   isActive    Boolean    @default(true)
   isFeatured  Boolean    @default(false)
@@ -126,16 +126,16 @@ model MenuItem {
   id                String          @id @default(cuid())
   name              String
   slug              String          @unique
-  description       String
+  description       String          @db.Text
   categoryId        String
   category          Category        @relation(fields: [categoryId], references: [id])
   subcategory       String?
   isVeg             Boolean         @default(false)
   regularPrice      Float
   discountedPrice   Float?
-  imageUrl          String
-  galleryJson       String          @default("[]") // JSON array of image URLs
-  spiceLevelsJson   String          @default("[\"Mild\",\"Medium\",\"Spicy\"]")
+  imageUrl          String          @db.VarChar(500)
+  galleryJson       String          @default("[]") @db.VarChar(2000) // JSON array of image URLs
+  spiceLevelsJson   String          @default("[\"Mild\",\"Medium\",\"Spicy\"]") @db.VarChar(500)
   prepTimeMinutes   Int             @default(20)
   isAvailable       Boolean         @default(true)
   stockCount        Int?            // null = unlimited
@@ -144,8 +144,8 @@ model MenuItem {
   isChefSpecial     Boolean         @default(false)
   isTrending        Boolean         @default(false)
   isFeatured        Boolean         @default(false)
-  recommendedIds    String          @default("[]") // JSON array of MenuItem IDs
-  tagsJson          String          @default("[]")
+  recommendedIds    String          @default("[]") @db.VarChar(1000) // JSON array of MenuItem IDs
+  tagsJson          String          @default("[]") @db.VarChar(1000)
   rating            Float           @default(4.5)
   reviewCount       Int             @default(0)
   createdAt         DateTime        @default(now())
@@ -222,7 +222,7 @@ model Order {
   user                  User                 @relation(fields: [userId], references: [id])
   addressId             String?
   address               CustomerAddress?     @relation(fields: [addressId], references: [id], onDelete: SetNull)
-  deliveryAddressSnap   String               // JSON snapshot of address at order time
+  deliveryAddressSnap   String               @db.Text // JSON snapshot of address at order time
   orderType             String               @default("DELIVERY") // DELIVERY, PICKUP
   status                String               @default("ORDER_PLACED")
   // ORDER_PLACED, ORDER_CONFIRMED, PREPARING_FOOD, FOOD_READY, DELIVERY_PARTNER_ASSIGNED, PICKED_UP, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, REFUNDED
@@ -279,10 +279,10 @@ model OrderItem {
   variationName String?
   unitPrice     Float
   quantity      Int
-  addonsJson    String   @default("[]") // [{ id, name, price }]
+  addonsJson    String   @default("[]") @db.VarChar(2000) // [{ id, name, price }]
   addonsTotal   Float    @default(0)
   spiceLevel    String?
-  instructions  String?
+  instructions  String?  @db.Text
   lineTotal     Float
 
   @@index([orderId])
@@ -293,7 +293,7 @@ model OrderStatusHistory {
   orderId   String
   order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   status    String
-  note      String?
+  note      String?  @db.Text
   actorName String?
   actorRole String?
   createdAt DateTime @default(now())
@@ -313,8 +313,8 @@ model Payment {
   providerOrderId   String?
   providerPaymentId String?
   providerSignature String?
-  failureReason     String?
-  metadataJson      String   @default("{}")
+  failureReason     String?  @db.Text
+  metadataJson      String   @default("{}") @db.VarChar(2000)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -347,7 +347,7 @@ model Coupon {
   id                 String        @id @default(cuid())
   code               String        @unique
   title              String
-  description        String?
+  description        String?       @db.Text
   discountType       String        // FLAT, PERCENT, FREE_DELIVERY, BOGO
   discountValue      Float         @default(0)
   minOrderValue      Float         @default(0)
@@ -358,7 +358,7 @@ model Coupon {
   firstOrderOnly     Boolean       @default(false)
   categoryId         String?
   category           Category?     @relation("CouponCategory", fields: [categoryId], references: [id], onDelete: SetNull)
-  itemIdsJson        String        @default("[]")
+  itemIdsJson        String        @default("[]") @db.VarChar(1000)
   validFrom          DateTime      @default(now())
   validUntil         DateTime?
   isActive           Boolean       @default(true)
@@ -402,7 +402,7 @@ model Promotion {
   id          String   @id @default(cuid())
   title       String
   subtitle    String?
-  description String?
+  description String?  @db.Text
   badgeText   String?
   couponCode  String?
   imageUrl    String?
@@ -422,7 +422,7 @@ model DeliveryArea {
   id                    String   @id @default(cuid())
   name                  String   @unique
   city                  String   @default("Warangal")
-  pincodesJson          String   // JSON array of pincodes e.g. ["506001"]
+  pincodesJson          String   @db.Text // JSON array of pincodes e.g. ["506001"]
   radiusKm              Float    @default(5)
   minOrderValue         Float    @default(199)
   baseDeliveryFee       Float    @default(35)
@@ -477,7 +477,7 @@ model DeliveryQuotation {
   isSelected      Boolean         @default(false)
   selectionScore  Float           @default(0)
   isSimulated     Boolean         @default(true)
-  rawResponseJson String          @default("{}")
+  rawResponseJson String          @default("{}") @db.VarChar(2000)
   createdAt       DateTime        @default(now())
 
   @@index([orderId])
@@ -524,8 +524,8 @@ model PrintJob {
   status         String    @default("QUEUED") // QUEUED, PRINTING, PRINTED, FAILED, REPRINTED
   isSimulated    Boolean   @default(true)
   attempts       Int       @default(1)
-  errorMessage   String?
-  payloadText    String    // Formatted ESC/POS plain preview text
+  errorMessage   String?   @db.Text
+  payloadText    String    @db.Text // Formatted ESC/POS plain preview text
   duplicateHash  String?   // Prevent duplicate auto prints
   printedBy      String?
   printedAt      DateTime?
@@ -545,7 +545,7 @@ model NotificationTemplate {
   eventKey  String   // ORDER_CONFIRMED, ORDER_ACCEPTED, PREPARING, FOOD_READY, RIDER_ASSIGNED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, OTP_LOGIN, REGISTER, PAYMENT_CONFIRMED, REFUND_CONFIRMED
   channel   String   // WHATSAPP, SMS
   title     String
-  body      String   // Supports {{orderNumber}}, {{customerName}}, {{total}}, {{otp}}
+  body      String   @db.Text // Supports {{orderNumber}}, {{customerName}}, {{total}}, {{otp}}
   isEnabled Boolean  @default(true)
   isApproved Boolean @default(true)
   updatedAt DateTime @updatedAt
@@ -560,10 +560,10 @@ model NotificationLog {
   channel     String   // WHATSAPP, SMS
   eventKey    String
   recipient   String
-  messageBody String
+  messageBody String   @db.Text
   status      String   @default("SIMULATED_SENT") // SIMULATED_SENT, SENT, FAILED, SKIPPED
   isSimulated Boolean  @default(true)
-  errorMsg    String?
+  errorMsg    String?  @db.Text
   createdAt   DateTime @default(now())
 
   @@index([channel])
@@ -580,7 +580,7 @@ model Review {
   order        Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
   authorName   String
   rating       Int
-  comment      String
+  comment      String    @db.Text
   isVerified   Boolean  @default(false)
   isDemo       Boolean  @default(false)
   isApproved   Boolean  @default(true)
@@ -589,7 +589,7 @@ model Review {
 
 model Setting {
   key       String   @id
-  value     String   // JSON or plain text string
+  value     String   @db.LongText // JSON or plain text string
   group     String   @default("GENERAL") // RESTAURANT, CONTENT, TAX, PRINTER, DELIVERY, INTEGRATION, SEO, POLICY
   updatedAt DateTime @updatedAt
 }
@@ -603,7 +603,7 @@ model AuditLog {
   action     String
   entity     String
   entityId   String?
-  details    String?  // JSON summary
+  details    String?  @db.Text // JSON summary
   ipAddress  String?
   createdAt  DateTime @default(now())
 
