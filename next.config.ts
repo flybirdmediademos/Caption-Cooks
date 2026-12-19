@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
     unoptimized: true,
     formats: ["image/webp", "image/avif"],
   },
-  serverExternalPackages: ["@prisma/client", "prisma"],
+  serverExternalPackages: ["@prisma/client", ".prisma/client", "prisma"],
   turbopack: {
     rules: {
       "*.css": {

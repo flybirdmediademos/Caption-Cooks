@@ -26,6 +26,7 @@ export async function GET() {
         data: { connected: true },
       });
 
+      // On Cloudflare Workers isolates, keep-alive ensures clean reconnects without idling out
       const keepAlive = setInterval(() => {
         try {
           controller.enqueue(encoder.encode(`: ping\n\n`));
