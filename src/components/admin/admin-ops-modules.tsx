@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Printer, RefreshCw, AlertTriangle, Plus, Star, Trash2 } from "lucide-react";
+import { Printer, RefreshCw, AlertTriangle, Plus, Star, Trash2, X } from "lucide-react";
 import { useApp } from "@/components/providers";
 import { formatDateTimeIST, formatINR, safeJsonParse } from "@/lib/utils";
 
@@ -239,49 +239,65 @@ export function AdminPrinterModule() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 overflow-x-auto rounded-2xl border border-white/8 bg-[#15151a]">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-white/8 text-[#a8a298]">
-              <tr><th className="p-3">KOT</th><th className="p-3">Order</th><th className="p-3">Size</th><th className="p-3">Status</th><th className="p-3 text-right">Actions</th></tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {jobs.map((j) => (
-                <tr key={j.id}>
-                  <td className="p-3 font-bold text-[#e3c278]">{j.kotNumber}</td>
-                  <td className="p-3">{j.order.orderNumber}</td>
-                  <td className="p-3">{j.paperWidth}</td>
-                  <td className="p-3">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${j.status === "FAILED" ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/15 text-emerald-300"}`}>
-                      {j.status}
-                    </span>
-                    {j.errorMessage && <div className="text-[10px] text-rose-300 mt-0.5">{j.errorMessage}</div>}
-                  </td>
-                  <td className="p-3 text-right space-x-2">
-                    <button onClick={() => setPreview(j.payloadText)} className="text-[#e3c278] hover:underline">Preview</button>
-                    {j.status === "FAILED" && (
-                      <button
-                        onClick={async () => {
-                          await fetch("/api/print-jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "RETRY", jobId: j.id }) });
-                          toast("Print job retried", "success");
-                          load();
-                        }}
-                        className="inline-flex items-center gap-1 rounded bg-[#e06120] px-2 py-1 text-[10px] font-bold text-white"
-                      >
-                        <RefreshCw className="h-3 w-3" /> Retry
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="rounded-2xl border border-dashed border-[#c9a255]/40 bg-[#f7f3eb] p-5 text-[#18181b] font-mono text-[11px] leading-relaxed whitespace-pre-wrap h-fit">
-          {preview || "Click Preview or Test KOT to inspect the thermal ESC/POS ticket layout."}
-        </div>
+      <div className="overflow-x-auto rounded-2xl border border-white/8 bg-[#15151a]">
+        <table className="w-full text-left text-xs">
+          <thead className="border-b border-white/8 bg-[#101014] text-[#a8a298]">
+            <tr><th className="p-3.5">KOT</th><th className="p-3.5">Order</th><th className="p-3.5">Size</th><th className="p-3.5">Status</th><th className="p-3.5 text-right">Actions</th></tr>
+          </thead>
+          <tbody className="divide-y divide-white/5">
+            {jobs.map((j) => (
+              <tr key={j.id} className="hover:bg-white/[0.02]">
+                <td className="p-3.5 font-bold text-[#e3c278] whitespace-nowrap">{j.kotNumber}</td>
+                <td className="p-3.5 whitespace-nowrap">{j.order.orderNumber}</td>
+                <td className="p-3.5 whitespace-nowrap">{j.paperWidth}</td>
+                <td className="p-3.5">
+                  <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${j.status === "FAILED" ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/15 text-emerald-300"}`}>
+                    {j.status}
+                  </span>
+                  {j.errorMessage && <div className="text-[10px] text-rose-300 mt-0.5">{j.errorMessage}</div>}
+                </td>
+                <td className="p-3.5 text-right space-x-2 whitespace-nowrap">
+                  <button onClick={() => setPreview(j.payloadText)} className="text-[#e3c278] hover:underline font-semibold">Preview</button>
+                  {j.status === "FAILED" && (
+                    <button
+                      onClick={async () => {
+                        await fetch("/api/print-jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "RETRY", jobId: j.id }) });
+                        toast("Print job retried", "success");
+                        load();
+                      }}
+                      className="inline-flex items-center gap-1 rounded bg-[#e06120] px-2.5 py-1 text-[10px] font-bold text-white"
+                    >
+                      <RefreshCw className="h-3 w-3" /> Retry
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
+
+      {preview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => setPreview(null)}
+        >
+          <div className="w-full max-w-sm space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between text-xs text-[#e3c278] font-semibold px-1">
+              <span>KOT Thermal Preview</span>
+              <button onClick={() => setPreview(null)} className="text-[#a8a298] hover:text-white" aria-label="Close preview">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <pre className="rounded-2xl border border-dashed border-[#c9a255]/50 bg-[#f7f3eb] p-5 text-[#18181b] font-mono text-[11px] leading-relaxed whitespace-pre-wrap shadow-2xl max-h-[75vh] overflow-y-auto">
+              {preview}
+            </pre>
+            <button onClick={() => setPreview(null)} className="w-full rounded-xl bg-[#e06120] py-2.5 text-sm font-bold text-white hover:bg-[#f0732d]">
+              Close Preview
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
