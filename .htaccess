@@ -1,8 +1,8 @@
 Options -MultiViews
 RewriteEngine On
 
-# Protect sensitive config files
-<FilesMatch "^\.env(\.php)?$">
+# Protect sensitive config files (.env, .env.php, .env.local.php)
+<FilesMatch "^\.env">
   Require all denied
 </FilesMatch>
 
