@@ -1,0 +1,19 @@
+Options -MultiViews
+RewriteEngine On
+
+# Protect sensitive config files
+<FilesMatch "^\.env(\.php)?$">
+  Require all denied
+</FilesMatch>
+
+# Route all /api/* requests to PHP front controller
+RewriteCond %{REQUEST_URI} ^/api/ [NC]
+RewriteRule ^api/(.*)$ api/index.php [QSA,L]
+
+# Serve existing files & directories directly (images, assets, manifest.json)
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# SPA Fallback for React Router
+RewriteRule ^ index.html [L]
