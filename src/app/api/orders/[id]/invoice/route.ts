@@ -1,0 +1,100 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { forbiddenResponse, getSessionUser, unauthorizedResponse } from "@/lib/auth";
+import { getAllSettings } from "@/lib/settings";
+import { formatDateTimeIST, formatINR, safeJsonParse } from "@/lib/utils";
+
+export async function GET(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const user = await getSessionUser();
+  if (!user) return unauthorizedResponse();
+
+  const { id } = await context.params;
+  const order = await prisma.order.findFirst({
+    where: { OR: [{ id }, { orderNumber: id }] },
+    include: { items: true, user: { select: { name: true, email: true, phone: true } } },
+  });
+  if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
+  if (user.roleName === "CUSTOMER" && order.userId !== user.id) return forbiddenResponse();
+
+  const settings = await getAllSettings();
+  const addr = safeJsonParse<Record<string, string>>(order.deliveryAddressSnap, {});
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Invoice ${order.orderNumber} — ${settings.brandName}</title>
+<style>
+  body { font-family: Arial, sans-serif; color: #18181b; max-width: 720px; margin: 32px auto; padding: 24px; border: 1px solid #e4e4e7; }
+  .head { display: flex; justify-content: space-between; border-bottom: 2px solid #c2410c; padding-bottom: 16px; margin-bottom: 20px; }
+  h1 { margin: 0; font-size: 26px; color: #18181b; }
+  .tag { color: #c2410c; font-size: 13px; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e4e4e7; font-size: 14px; }
+  th { background: #fafaf9; font-weight: 600; }
+  .right { text-align: right; }
+  .totals { margin-top: 16px; width: 280px; margin-left: auto; }
+  .totals tr td { padding: 6px 4px; border: none; }
+  .grand { font-weight: 700; font-size: 16px; border-top: 2px solid #18181b !important; }
+  .badge { display: inline-block; padding: 3px 8px; background: #fef3c7; color: #92400e; font-size: 11px; border-radius: 4px; }
+  @media print { .no-print { display: none; } body { border: none; margin: 0; } }
+</style>
+</head>
+<body>
+  <div class="no-print" style="text-align:right;margin-bottom:12px;">
+    <button onclick="window.print()" style="padding:8px 16px;background:#c2410c;color:#fff;border:none;border-radius:6px;cursor:pointer;">Print / Download PDF</button>
+  </div>
+  <div class="head">
+    <div>
+      <h1>${settings.brandName}</h1>
+      <div class="tag">${settings.tagline}</div>
+      <div style="font-size:12px;color:#52525b;margin-top:6px;">${settings.city}, ${settings.state}, ${settings.country}</div>
+      <div style="font-size:12px;color:#52525b;">${settings.email}</div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:12px;color:#71717a;">TAX INVOICE (DEMO)</div>
+      <div style="font-weight:700;font-size:18px;">${order.orderNumber}</div>
+      <div style="font-size:12px;color:#52525b;">${formatDateTimeIST(order.createdAt)}</div>
+      <span class="badge">${order.paymentMethod} • ${order.paymentStatus}</span>
+    </div>
+  </div>
+  <div style="font-size:13px;line-height:1.6;">
+    <strong>Billed To:</strong> ${order.user.name} (${order.user.phone || order.user.email})<br/>
+    <strong>Delivery Address:</strong> ${addr.doorNo || ""} ${addr.street || ""}, ${addr.area || ""}, ${addr.city || "Warangal"} - ${addr.pincode || ""}
+  </div>
+  <table>
+    <thead><tr><th>Item</th><th>Qty</th><th class="right">Unit</th><th class="right">Amount</th></tr></thead>
+    <tbody>
+      ${order.items
+        .map(
+          (i) => `<tr>
+        <td>${i.itemName}${i.variationName ? ` (${i.variationName})` : ""}${i.spiceLevel ? ` <small>[${i.spiceLevel}]</small>` : ""}</td>
+        <td>${i.quantity}</td>
+        <td class="right">${formatINR(i.unitPrice + i.addonsTotal)}</td>
+        <td class="right">${formatINR(i.lineTotal)}</td>
+      </tr>`
+        )
+        .join("")}
+    </tbody>
+  </table>
+  <table class="totals">
+    <tr><td>Subtotal</td><td class="right">${formatINR(order.subtotal)}</td></tr>
+    ${order.discountAmount > 0 ? `<tr><td>Discount ${order.couponCode ? `(${order.couponCode})` : ""}</td><td class="right">-${formatINR(order.discountAmount)}</td></tr>` : ""}
+    <tr><td>Delivery Fee</td><td class="right">${formatINR(order.deliveryFee)}</td></tr>
+    <tr><td>Packaging</td><td class="right">${formatINR(order.packagingFee)}</td></tr>
+    <tr><td>GST (${settings.gstPct}%)</td><td class="right">${formatINR(order.taxAmount)}</td></tr>
+    <tr class="grand"><td>Grand Total</td><td class="right">${formatINR(order.grandTotal)}</td></tr>
+  </table>
+  <p style="font-size:11px;color:#71717a;margin-top:28px;border-top:1px solid #e4e4e7;padding-top:12px;">
+    Demo invoice generated by Caption Cook Ordering Platform. No real tax transaction or hardware charge occurred.
+  </p>
+</body>
+</html>`;
+
+  return new NextResponse(html, {
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
+}

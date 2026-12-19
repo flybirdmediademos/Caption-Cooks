@@ -1,0 +1,22 @@
+{
+  "name": "Caption Cook — Warangal",
+  "short_name": "Caption Cook",
+  "description": "Good Food. Great Mood. Order authentic biryanis, starters, curries & combos in Warangal.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c0c0e",
+  "theme_color": "#e06120",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/images/hero-biryani.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "/images/hero-biryani.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

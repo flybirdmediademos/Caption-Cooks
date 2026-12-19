@@ -1,0 +1,612 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// USERS, ROLES, SESSIONS & SECURITY
+// ==========================================
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique // SUPER_ADMIN, KITCHEN_STAFF, DELIVERY_MANAGER, CUSTOMER, STAFF
+  displayName String
+  description String?
+  permissions String   // JSON array of permission strings
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  users       User[]
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  phone        String?   @unique
+  name         String
+  passwordHash String
+  roleId       String
+  role         Role      @relation(fields: [roleId], references: [id])
+  isActive     Boolean   @default(true)
+  isDemo       Boolean   @default(false)
+  avatarUrl    String?
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions      Session[]
+  addresses     CustomerAddress[]
+  orders        Order[]
+  favourites    Favourite[]
+  reviews       Review[]
+  couponUsages  CouponUsage[]
+  auditLogs     AuditLog[]
+  otpCodes      OtpCode[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([token])
+}
+
+model OtpCode {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  target    String   // phone or email
+  codeHash  String
+  purpose   String   // LOGIN, REGISTER, RESET_PASSWORD
+  expiresAt DateTime
+  usedAt    DateTime?
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([target, purpose])
+}
+
+model CustomerAddress {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label       String   // Home, Work, Other
+  recipient   String
+  phone       String
+  doorNo      String
+  street      String
+  area        String
+  landmark    String?
+  city        String   @default("Warangal")
+  state       String   @default("Telangana")
+  pincode     String
+  latitude    Float?
+  longitude   Float?
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orders Order[]
+
+  @@index([userId])
+}
+
+// ==========================================
+// MENU, CATEGORIES, VARIATIONS & ADD-ONS
+// ==========================================
+
+model Category {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  slug        String     @unique
+  description String?
+  imageUrl    String?
+  sortOrder   Int        @default(0)
+  isActive    Boolean    @default(true)
+  isFeatured  Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  items       MenuItem[]
+  coupons     Coupon[]   @relation("CouponCategory")
+}
+
+model MenuItem {
+  id                String          @id @default(cuid())
+  name              String
+  slug              String          @unique
+  description       String
+  categoryId        String
+  category          Category        @relation(fields: [categoryId], references: [id])
+  subcategory       String?
+  isVeg             Boolean         @default(false)
+  regularPrice      Float
+  discountedPrice   Float?
+  imageUrl          String
+  galleryJson       String          @default("[]") // JSON array of image URLs
+  spiceLevelsJson   String          @default("[\"Mild\",\"Medium\",\"Spicy\"]")
+  prepTimeMinutes   Int             @default(20)
+  isAvailable       Boolean         @default(true)
+  stockCount        Int?            // null = unlimited
+  lowStockThreshold Int             @default(10)
+  isBestseller      Boolean         @default(false)
+  isChefSpecial     Boolean         @default(false)
+  isTrending        Boolean         @default(false)
+  isFeatured        Boolean         @default(false)
+  recommendedIds    String          @default("[]") // JSON array of MenuItem IDs
+  tagsJson          String          @default("[]")
+  rating            Float           @default(4.5)
+  reviewCount       Int             @default(0)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  variations        FoodVariation[]
+  addonLinks        MenuItemAddon[]
+  favourites        Favourite[]
+  orderItems        OrderItem[]
+  reviews           Review[]
+
+  @@index([categoryId])
+  @@index([isAvailable])
+}
+
+model FoodVariation {
+  id              String   @id @default(cuid())
+  menuItemId      String
+  menuItem        MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  name            String   // Single, Half, Full, Family Pack
+  price           Float
+  discountedPrice Float?
+  servingInfo     String?  // "Serves 1", "Serves 3-4"
+  isDefault       Boolean  @default(false)
+  isAvailable     Boolean  @default(true)
+  sortOrder       Int      @default(0)
+
+  @@index([menuItemId])
+}
+
+model Addon {
+  id          String          @id @default(cuid())
+  name        String          @unique
+  category    String          // Extra, Dip, Drink, Side
+  price       Float
+  isVeg       Boolean         @default(true)
+  isAvailable Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  menuLinks   MenuItemAddon[]
+}
+
+model MenuItemAddon {
+  id         String   @id @default(cuid())
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  addonId    String
+  addon      Addon    @relation(fields: [addonId], references: [id], onDelete: Cascade)
+
+  @@unique([menuItemId, addonId])
+}
+
+model Favourite {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, menuItemId])
+}
+
+// ==========================================
+// ORDERS, PAYMENTS, REFUNDS & STATUS HISTORY
+// ==========================================
+
+model Order {
+  id                    String               @id @default(cuid())
+  orderNumber           String               @unique // CC-2026-1001
+  idempotencyKey        String?              @unique
+  userId                String
+  user                  User                 @relation(fields: [userId], references: [id])
+  addressId             String?
+  address               CustomerAddress?     @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  deliveryAddressSnap   String               // JSON snapshot of address at order time
+  orderType             String               @default("DELIVERY") // DELIVERY, PICKUP
+  status                String               @default("ORDER_PLACED")
+  // ORDER_PLACED, ORDER_CONFIRMED, PREPARING_FOOD, FOOD_READY, DELIVERY_PARTNER_ASSIGNED, PICKED_UP, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, REFUNDED
+  priority              String               @default("NORMAL") // NORMAL, HIGH, URGENT
+  paymentMethod         String               @default("COD") // COD, ONLINE
+  paymentStatus         String               @default("PENDING") // PENDING, PAID, FAILED, REFUNDED, PARTIALLY_REFUNDED
+  subtotal              Float
+  discountAmount        Float                @default(0)
+  couponId              String?
+  coupon                Coupon?              @relation(fields: [couponId], references: [id])
+  couponCode            String?
+  deliveryFee           Float                @default(0)
+  packagingFee          Float                @default(0)
+  taxAmount             Float                @default(0)
+  grandTotal            Float
+  estimatedPrepMins     Int                  @default(25)
+  estimatedDeliveryMins Int                  @default(45)
+  prepStartedAt         DateTime?
+  foodReadyAt           DateTime?
+  deliveredAt           DateTime?
+  cancelledAt           DateTime?
+  cancelReason          String?
+  customerNote          String?
+  deliveryAreaName      String?
+  deliveryPincode       String?
+  isDemo                Boolean              @default(false)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  items                 OrderItem[]
+  statusHistory         OrderStatusHistory[]
+  payments              Payment[]
+  refunds               Refund[]
+  deliveryQuotations    DeliveryQuotation[]
+  deliveryBooking       DeliveryBooking?
+  printJobs             PrintJob[]
+  notifications         NotificationLog[]
+  couponUsages          CouponUsage[]
+  reviews               Review[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id            String   @id @default(cuid())
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId    String?
+  menuItem      MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  itemName      String
+  isVeg         Boolean  @default(false)
+  variationName String?
+  unitPrice     Float
+  quantity      Int
+  addonsJson    String   @default("[]") // [{ id, name, price }]
+  addonsTotal   Float    @default(0)
+  spiceLevel    String?
+  instructions  String?
+  lineTotal     Float
+
+  @@index([orderId])
+}
+
+model OrderStatusHistory {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    String
+  note      String?
+  actorName String?
+  actorRole String?
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+}
+
+model Payment {
+  id                String   @id @default(cuid())
+  orderId           String
+  order             Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider          String   @default("DEMO") // DEMO, RAZORPAY, COD
+  method            String   // COD, UPI, CARD, NETBANKING
+  status            String   @default("PENDING") // PENDING, AUTHORIZED, CAPTURED, FAILED, REFUNDED
+  amount            Float
+  currency          String   @default("INR")
+  providerOrderId   String?
+  providerPaymentId String?
+  providerSignature String?
+  failureReason     String?
+  metadataJson      String   @default("{}")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  refunds           Refund[]
+
+  @@index([orderId])
+}
+
+model Refund {
+  id               String   @id @default(cuid())
+  orderId          String
+  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  paymentId        String?
+  payment          Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  amount           Float
+  reason           String
+  status           String   @default("PROCESSED") // PENDING, PROCESSED, FAILED
+  providerRefundId String?
+  processedBy      String?
+  createdAt        DateTime @default(now())
+
+  @@index([orderId])
+}
+
+// ==========================================
+// COUPONS, PROMOTIONS & BANNERS
+// ==========================================
+
+model Coupon {
+  id                 String        @id @default(cuid())
+  code               String        @unique
+  title              String
+  description        String?
+  discountType       String        // FLAT, PERCENT, FREE_DELIVERY, BOGO
+  discountValue      Float         @default(0)
+  minOrderValue      Float         @default(0)
+  maxDiscount        Float?
+  usageLimitTotal    Int?
+  usageLimitPerUser  Int           @default(1)
+  usedCount          Int           @default(0)
+  firstOrderOnly     Boolean       @default(false)
+  categoryId         String?
+  category           Category?     @relation("CouponCategory", fields: [categoryId], references: [id], onDelete: SetNull)
+  itemIdsJson        String        @default("[]")
+  validFrom          DateTime      @default(now())
+  validUntil         DateTime?
+  isActive           Boolean       @default(true)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  orders             Order[]
+  usages             CouponUsage[]
+}
+
+model CouponUsage {
+  id        String   @id @default(cuid())
+  couponId  String
+  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  discount  Float
+  createdAt DateTime @default(now())
+
+  @@index([couponId, userId])
+}
+
+model Banner {
+  id          String   @id @default(cuid())
+  title       String
+  subtitle    String?
+  badge       String?
+  imageUrl    String
+  ctaText     String?
+  ctaLink     String?
+  placement   String   @default("HERO") // HERO, PROMO, OFFER
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Promotion {
+  id          String   @id @default(cuid())
+  title       String
+  subtitle    String?
+  description String?
+  badgeText   String?
+  couponCode  String?
+  imageUrl    String?
+  promoType   String   @default("OFFER") // COMBO, FESTIVAL, FLASH, BOGO, OFFER
+  startsAt    DateTime @default(now())
+  endsAt      DateTime?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ==========================================
+// DELIVERY AREAS, PARTNERS, QUOTATIONS & BOOKINGS
+// ==========================================
+
+model DeliveryArea {
+  id                    String   @id @default(cuid())
+  name                  String   @unique
+  city                  String   @default("Warangal")
+  pincodesJson          String   // JSON array of pincodes e.g. ["506001"]
+  radiusKm              Float    @default(5)
+  minOrderValue         Float    @default(199)
+  baseDeliveryFee       Float    @default(35)
+  perKmFee              Float    @default(8)
+  freeDeliveryThreshold Float    @default(599)
+  estimatedMins         Int      @default(35)
+  latitude              Float?
+  longitude             Float?
+  isActive              Boolean  @default(true)
+  isPaused              Boolean  @default(false)
+  pauseReason           String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model DeliveryPartner {
+  id              String              @id @default(cuid())
+  code            String              @unique // SIM_SWIFT, SIM_EXPRESS, SIM_ECO, SHIPROCKET_QUICK, PORTER, BORZO
+  name            String
+  providerType    String              @default("SIMULATED") // SIMULATED, AGGREGATOR_API
+  isEnabled       Boolean             @default(true)
+  isSimulated     Boolean             @default(true)
+  baseCost        Float               @default(35)
+  costPerKm       Float               @default(7)
+  avgPickupMins   Int                 @default(8)
+  avgSpeedKmph    Float               @default(24)
+  priorityRank    Int                 @default(1)
+  reliabilityPct  Float               @default(97.5)
+  apiBaseUrl      String?
+  apiKeyMasked    String?             // Never expose raw secrets to UI
+  webhookSecret   String?
+  lastHealthCheck DateTime?
+  healthStatus    String              @default("OK") // OK, DEGRADED, DOWN
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  quotations      DeliveryQuotation[]
+  bookings        DeliveryBooking[]
+}
+
+model DeliveryQuotation {
+  id              String          @id @default(cuid())
+  orderId         String
+  order           Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  partnerId       String
+  partner         DeliveryPartner @relation(fields: [partnerId], references: [id])
+  estimatedCost   Float
+  pickupMins      Int
+  deliveryMins    Int
+  distanceKm      Float
+  isAvailable     Boolean         @default(true)
+  isSelected      Boolean         @default(false)
+  selectionScore  Float           @default(0)
+  isSimulated     Boolean         @default(true)
+  rawResponseJson String          @default("{}")
+  createdAt       DateTime        @default(now())
+
+  @@index([orderId])
+}
+
+model DeliveryBooking {
+  id             String          @id @default(cuid())
+  orderId        String          @unique
+  order          Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  partnerId      String
+  partner        DeliveryPartner @relation(fields: [partnerId], references: [id])
+  externalId     String?
+  selectionMode  String          @default("BALANCED") // LOWEST_COST, FASTEST, BALANCED, MANUAL
+  status         String          @default("ASSIGNED") // ASSIGNED, RIDER_AT_RESTAURANT, PICKED_UP, OUT_FOR_DELIVERY, DELIVERED, FAILED, CANCELLED
+  quotedCost     Float
+  riderName      String?
+  riderPhone     String?
+  vehicleNumber  String?
+  trackingUrl    String?
+  currentLat     Float?
+  currentLng     Float?
+  destLat        Float?
+  destLng        Float?
+  progressPct    Int             @default(10)
+  isSimulated    Boolean         @default(true)
+  failureReason  String?
+  assignedAt     DateTime        @default(now())
+  pickedUpAt     DateTime?
+  deliveredAt    DateTime?
+  updatedAt      DateTime        @updatedAt
+}
+
+// ==========================================
+// KITCHEN PRINTING (KOT)
+// ==========================================
+
+model PrintJob {
+  id             String    @id @default(cuid())
+  orderId        String
+  order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  kotNumber      String    @unique
+  paperWidth     String    @default("80mm") // 58mm, 80mm
+  printerTarget  String    @default("SIMULATED_KITCHEN_1")
+  status         String    @default("QUEUED") // QUEUED, PRINTING, PRINTED, FAILED, REPRINTED
+  isSimulated    Boolean   @default(true)
+  attempts       Int       @default(1)
+  errorMessage   String?
+  payloadText    String    // Formatted ESC/POS plain preview text
+  duplicateHash  String?   // Prevent duplicate auto prints
+  printedBy      String?
+  printedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([orderId])
+  @@index([status])
+}
+
+// ==========================================
+// NOTIFICATIONS, REVIEWS, SETTINGS & AUDIT LOGS
+// ==========================================
+
+model NotificationTemplate {
+  id        String   @id @default(cuid())
+  eventKey  String   // ORDER_CONFIRMED, ORDER_ACCEPTED, PREPARING, FOOD_READY, RIDER_ASSIGNED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, OTP_LOGIN, REGISTER, PAYMENT_CONFIRMED, REFUND_CONFIRMED
+  channel   String   // WHATSAPP, SMS
+  title     String
+  body      String   // Supports {{orderNumber}}, {{customerName}}, {{total}}, {{otp}}
+  isEnabled Boolean  @default(true)
+  isApproved Boolean @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@unique([eventKey, channel])
+}
+
+model NotificationLog {
+  id          String   @id @default(cuid())
+  orderId     String?
+  order       Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  channel     String   // WHATSAPP, SMS
+  eventKey    String
+  recipient   String
+  messageBody String
+  status      String   @default("SIMULATED_SENT") // SIMULATED_SENT, SENT, FAILED, SKIPPED
+  isSimulated Boolean  @default(true)
+  errorMsg    String?
+  createdAt   DateTime @default(now())
+
+  @@index([channel])
+  @@index([createdAt])
+}
+
+model Review {
+  id           String   @id @default(cuid())
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  menuItemId   String?
+  menuItem     MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  orderId      String?
+  order        Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  authorName   String
+  rating       Int
+  comment      String
+  isVerified   Boolean  @default(false)
+  isDemo       Boolean  @default(false)
+  isApproved   Boolean  @default(true)
+  createdAt    DateTime @default(now())
+}
+
+model Setting {
+  key       String   @id
+  value     String   // JSON or plain text string
+  group     String   @default("GENERAL") // RESTAURANT, CONTENT, TAX, PRINTER, DELIVERY, INTEGRATION, SEO, POLICY
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  actorEmail String?
+  actorRole  String?
+  action     String
+  entity     String
+  entityId   String?
+  details    String?  // JSON summary
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entity])
+}
