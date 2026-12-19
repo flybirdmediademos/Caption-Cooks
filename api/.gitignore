@@ -1,2 +1,4 @@
-# Hostinger local secrets — NEVER commit!
-api/.env.php
+# Keep real production secrets out of Git!
+# api/.env.php is committed ONLY as a placeholder template for Hostinger File Manager.
+api/.env.local.php
+
