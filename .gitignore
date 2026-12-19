@@ -37,10 +37,6 @@ yarn-error.log*
 # local sqlite database
 /prisma/dev.db*
 
-# cloudflare / opennext build artifacts
-/.open-next
-/.wrangler
-
 # vercel
 .vercel
 
